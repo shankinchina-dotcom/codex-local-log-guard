@@ -9,7 +9,7 @@
 1. 判断是否确实存在持续写盘。
 2. 备份并验证数据库。
 3. 使用 SQLite trigger 阻止 `logs` 表继续写入。
-4. checkpoint 并 truncate WAL。
+4. 首次保护或 trigger 重建后 checkpoint 并 truncate WAL。
 5. 使用 LaunchAgent 在数据库被重建后自动恢复保护。
 6. 使用 macOS 原生通知报告修复失败、自动恢复和故障恢复。
 
@@ -235,7 +235,7 @@ check_and_repair() {
     trigger_repaired=1
   fi
 
-  if [[ "$protected" != "1" || -s "${db}-wal" ]]; then
+  if [[ "$protected" != "1" ]]; then
     checkpoint="$($sqlite "$db" ".timeout 10000" "PRAGMA wal_checkpoint(TRUNCATE);")" || return 75
     [[ "$checkpoint" == 0\|* ]] || return 75
   fi
@@ -398,15 +398,15 @@ FROM logs;
 - `MAX(id)` 不增长。
 - `sqlite_sequence` 不增长。
 - 行数不增长。
-- WAL 为 0 bytes，修改时间不变化。
+- WAL 没有持续增长或持续刷新；允许其他数据库维护产生小型、稳定的 WAL。
 
 ## 10. 通知行为
 
 脚本使用 macOS 原生 `osascript` 通知：
 
 - trigger 丢失并成功重建：通知一次。
-- 仅清理 WAL 成功：不通知。
-- 修复或 checkpoint 失败：立即通知。
+- trigger 正常时不主动 checkpoint，也不因小型 WAL 通知。
+- trigger 重建或随后的 checkpoint 失败：立即通知。
 - 持续失败：30 分钟最多通知一次。
 - 故障后恢复：通知一次。
 - 健康检查：不通知。
@@ -489,7 +489,7 @@ WHERE type='trigger' AND name='block_logs_insert';
 trigger_repaired=1
 ```
 
-WAL checkpoint 成功后不得设置该变量。
+trigger 正常时不得因 WAL 非空执行 checkpoint。checkpoint 只能发生在本次确实发现并重建 trigger 的分支中。
 
 ### 14.2 `state = not running` 是否代表失效
 
@@ -532,8 +532,8 @@ echo $?
 - [ ] LaunchAgent `watching = 1`。
 - [ ] LaunchAgent `run interval = 3000 seconds`。
 - [ ] 连续采样至少 15 秒，`MAX(id)`、序列和行数不增长。
-- [ ] WAL 为 0 bytes 且修改时间不变化。
+- [ ] WAL 没有持续增长或持续刷新；小型、稳定的 WAL 可以存在。
 - [ ] trigger 丢失并恢复时会通知。
-- [ ] 仅清理 WAL 时不会通知。
+- [ ] trigger 正常且存在非空 WAL 时，不 checkpoint、不通知。
 - [ ] 修复失败通知具备 30 分钟节流。
 - [ ] 已记录临时恢复日志和恢复保护的操作流程。

@@ -79,7 +79,11 @@ if [[ ! -s "${db}-wal" ]]; then
   exit 1
 fi
 run_guard "$db"
-assert_eq "1" "$(notification_count)" "successful WAL-only cleanup must stay silent"
+assert_eq "1" "$(notification_count)" "healthy WAL must stay silent"
+if [[ ! -s "${db}-wal" ]]; then
+  print -u2 -- "FAIL: healthy trigger must leave unrelated WAL untouched"
+  exit 1
+fi
 print -u9 -- ".exit"
 exec 9>&-
 wait "$wal_pid"

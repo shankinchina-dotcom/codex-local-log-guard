@@ -12,7 +12,7 @@
 ## 功能
 
 - 阻止 `logs` 表继续写入。
-- checkpoint 并 truncate WAL。
+- 首次保护或 trigger 重建后 checkpoint 并 truncate WAL。
 - 监听数据库变化，数据库重建后自动恢复 trigger。
 - 每 3000 秒执行一次兜底检查。
 - trigger 丢失、修复失败和故障恢复时发送 macOS 通知。
@@ -146,7 +146,7 @@ LaunchAgent 正常状态应包含：
 - INSERT 被忽略且 ID 不增长。
 - 健康检查保持幂等。
 - 数据库替换后自动恢复。
-- 仅清理 WAL 时不通知。
+- trigger 正常时不干预非空 WAL，也不通知。
 - 修复失败通知及 30 分钟节流。
 - 故障恢复通知。
 
@@ -162,7 +162,7 @@ BEGIN
 END;
 ```
 
-LaunchAgent 使用 `WatchPaths` 监听数据库路径，并通过 `StartInterval=3000` 兜底。守护脚本在保护正常时只读检查；只有 trigger 缺失、WAL 需要清理或发生故障时才修改状态。
+LaunchAgent 使用 `WatchPaths` 监听数据库路径，并通过 `StartInterval=3000` 兜底。守护脚本在 trigger 正常时只读检查，不与 Codex 争抢正常 WAL；只有 trigger 缺失或发生真实故障时才修改数据库或状态。
 
 ## 文档
 

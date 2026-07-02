@@ -79,7 +79,7 @@ check_and_repair() {
     trigger_repaired=1
   fi
 
-  if [[ "$protected" != "1" || -s "${db}-wal" ]]; then
+  if [[ "$protected" != "1" ]]; then
     checkpoint="$($sqlite "$db" ".timeout 10000" "PRAGMA wal_checkpoint(TRUNCATE);")" || return 75
     [[ "$checkpoint" == 0\|* ]] || return 75
   fi
